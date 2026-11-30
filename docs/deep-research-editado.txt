@@ -1,0 +1,182 @@
+Centro Inteligente de Monitoramento de Ativos Rodoviários: base de pesquisa para a Sprint 1 do Challenge 2026.2 Motiva
+
+Nota editorial — Cópia em texto simples do relatório Deep Research de 30 de novembro de 2026, com ajustes pontuais de linguagem. As referências públicas da entrega constam no README.
+
+Escopo, premissas e direção da proposta
+O enunciado do Challenge define o CMA como uma plataforma destinada a reunir informações técnicas de ativos rodoviários, identificar anomalias, calcular indicadores de saúde e apoiar a priorização da manutenção segundo risco e impacto operacional. A Sprint 1 é explicitamente de pesquisa e documentação; código funcional não é obrigatório, dados simulados são permitidos desde que coerentes e a arquitetura, os indicadores e os critérios de decisão devem ser definidos e justificados pela própria equipe. O arquivo também destaca cinco famílias de ativos — CFTV, PMV, SAT, SCA/estações meteorológicas e Callbox — e exige que a solução seja capaz de transformar históricos, alarmes e condições de funcionamento em decisões de manutenção.
+
+A direção técnica mais consistente para responder à pergunta central é tratar o CMA não como um simples “painel de alarmes”, mas como uma camada de gestão de condição e risco sobre os sistemas operacionais existentes. Isso é compatível com a ISO 55001:2024, que reforçou requisitos de decisão em gestão de ativos, consideração de risco, uso contextualizado de dados e informação e, especificamente, “predictive action”: processos destinados a antecipar o comportamento futuro de parâmetros relevantes para a decisão. A ISO 55013:2024 complementa essa visão ao tratar os próprios dados de ativos como recursos que precisam ser geridos para permanecer úteis aos objetivos da organização.
+
+Isso leva a uma distinção importante para a documentação da Sprint. Dado de campo é o que vem de equipamento, sistema operacional, ordem de serviço ou inspeção; indicador derivado é o resultado de uma transformação reproduzível desses dados; e recomendação é uma decisão sugerida a partir de regras de condição, tendência e criticidade. Registrar esses elementos separadamente permite rastrear quais dados e regras levaram à classificação exibida no painel.
+
+O relatório desenvolve a opção A da Frente 1 e as opções A e C das Frentes 2 e 3. As opções e os parâmetros apresentados são propostas para avaliação pela equipe e dependem de validação antes da adoção operacional pela Motiva.
+
+No contexto regulatório brasileiro, a premissa de manter cadastro, condição, funcionamento e evidências dos sistemas de monitoração é bastante defensável. Em 2026, a ANTT passou a detalhar em seus procedimentos de fiscalização cadastros de ativos contendo concessionária, trecho, município, pista, equipamentos ITS e dados de tráfego, incluindo SAT, PMV, detecção de altura e estação meteorológica. O Manual de Fiscalização da SUROD também trata Sistemas de Detecção e Sensoriamento de Pista, PMV, sensores meteorológicos e CFTV como sistemas/equipamentos de controle de tráfego que devem produzir e armazenar imagens ou informações com qualidade adequada à finalidade contratual e cuja condição operacional pode ser verificada. Isso não significa que tais requisitos sejam automaticamente os requisitos da Motiva: contrato, PER, concessionária e trecho precisam ser verificados caso a caso.
+
+Frente de contexto e problema dos ativos rodoviários
+Os cinco tipos citados no desafio participam de funções operacionais diferentes. CFTV fornece observação visual e suporte à detecção/verificação de ocorrências; PMV comunica instruções e informações ao usuário; SAT mede parâmetros de tráfego; SCA ou estação meteorológica mede condições ambientais e da pista; Callbox fornece um canal dedicado de comunicação de emergência. A arquitetura ITS reconhece essas classes como dispositivos de campo distintos, com dados e interfaces próprios; no Brasil, ANTT também inclui CFTV, PMV, sensores meteorológicos e sistemas de detecção entre os equipamentos de controle de tráfego fiscalizados.
+
+A tabela abaixo representa o aprofundamento A da Frente 1. As falhas e telemetrias são classes técnicas plausíveis fundamentadas em normas e documentação de dispositivos; não são um catálogo de falhas específico dos equipamentos instalados pela Motiva.
+
+Ativo	Função operacional	Falhas/degradações relevantes	Telemetria útil ao CMA	Impacto operacional de uma falha
+CFTV	Visualização da rodovia, confirmação de incidentes e apoio ao CCO.	Perda de alimentação ou rede; indisponibilidade de vídeo; degradação/obstrução da imagem; falha de pan/tilt/zoom em câmeras móveis; problemas de processamento ou armazenamento. O NTCIP mantém objetos de controle de câmera e soluções atuais de vídeo já conseguem sinalizar perda de rede e degradação de imagem.
+Reachability/heartbeat; estado de rede; taxa de quadros ou existência do stream; qualidade da imagem; CPU/memória do VMS/edge; alarmes; posição PTZ; uptime; reinicializações; timestamps.	Reduz capacidade de confirmar acidentes, objetos na pista, congestionamento ou outras ocorrências; pode aumentar dependência de equipes de campo ou fontes indiretas. O Manual da ANTT associa CFTV à visualização de ocorrências e ao acompanhamento operacional.
+PMV	Exibir mensagens variáveis de orientação, alerta ou gerenciamento operacional.	Erros de comunicação, alimentação, controlador, pixels, sensores luminosos, temperatura, umidade ou sistema de climatização; mensagem efetivamente exibida diferente da pretendida. O NTCIP 1203 contempla monitoramento desses subsistemas e da mensagem corrente.
+Estado de comunicação; tensão e fonte de energia; temperatura interna; umidade; pixels defeituosos; controlador; portas; brilho; mensagem atual e origem do comando; contadores de falha.
+Perda de informação ao motorista ou exibição incorreta/incompleta de instruções. Em situações de incidente ou clima adverso, a indisponibilidade pode remover um canal importante de comunicação operacional.
+SAT	Detectar e caracterizar tráfego, produzindo dados como volume, velocidade, ocupação e classificação. Sistemas atuais podem usar radar, vídeo, sensores térmicos ou combinações dessas tecnologias.
+Perda de comunicação/alimentação; sensor desalinhado; degradação do algoritmo ou da calibração/configuração; desaparecimento de dados de determinadas faixas; contagens, velocidades ou classificações implausíveis.	Heartbeat; volume, velocidade, ocupação e classificação por faixa; integridade de pacotes; quantidade de faixas detectadas; comparação entre faixas/períodos; reinicializações; configuração ativa; qualidade/flags do sensor. Produtos rodoviários atuais reportam velocidade, comprimento, classificação e múltiplas faixas.
+Perda de visibilidade quantitativa sobre fluxo e desempenho da rodovia, prejudicando análises, detecção de anomalias de tráfego e decisões baseadas em demanda.
+SCA / estação meteorológica	Medir condições meteorológicas e, dependendo da estação, de superfície, nível d’água ou outras variáveis ambientais. O NTCIP 1204 cobre dados ambientais, meteorológicos e de pavimento; a regulamentação da ANTT cita temperatura, precipitação, umidade e visibilidade, além da transmissão ao centro operacional.
+Sensor travado, leitura impossível ou constante; desvio/calibração inadequada; falha de alimentação; perda de comunicação; falha do processador remoto; dados incompatíveis entre sensores.	Temperatura, precipitação, umidade, visibilidade e outras grandezas disponíveis; estado dos sensores; alimentação; bateria/UPS; comunicação; timestamp; qualidade da medição; última calibração.	Reduz capacidade de detectar e acompanhar chuva, neblina, baixa visibilidade e outros fatores que influenciam operação e segurança. A ANTT prevê coordenação dessas informações pelo centro de controle operacional.
+Callbox	Canal dedicado para solicitação de ajuda/emergência.	Falha de alimentação/bateria; perda de conectividade; botão, áudio ou discador inoperante; ausência de comunicação com a central; falha em autoteste. Telefones rodoviários comerciais atuais já oferecem autoteste periódico e reporte de condição ao supervisor.
+Resultado do autoteste; bateria; sinal/conectividade; tentativa e conclusão de chamada; áudio quando testável; porta/tamper; última chamada; uptime.	Usuário pode perder um canal de acionamento de ajuda justamente onde o equipamento foi instalado para esse fim; a criticidade depende da existência de cobertura móvel e de meios redundantes.
+
+A manutenção corretiva reage a uma falha existente; a preventiva executa intervenções programadas com base, por exemplo, em tempo ou uso; a preditiva usa condição atual e histórico para estimar degradação ou probabilidade de falha e antecipar a intervenção. Fontes técnicas atuais de manutenção preditiva descrevem o fluxo em três partes — monitorar, analisar e agir — com integração de dados de sensores e históricos para detectar desvios e estimar comportamento futuro.
+
+Para o CMA, a consequência é que monitoramento contínuo não deve significar manutenção em tudo que gera alarme. Um ativo com vinte alarmes transitórios e saúde estável pode ser menos urgente que um ativo crítico com perda progressiva de qualidade e apenas um alarme. A abordagem de gestão de ativos da ISO 55001:2024 enfatiza exatamente essa transição de dado para contexto, risco e decisão, e a FHWA caracteriza asset management como uma disciplina em que condição, desempenho, manutenção e risco são analisados conjuntamente.
+
+A equipe deve validar em documentação ou entrevistas internas quais sinais cada fabricante realmente disponibiliza, quais equipamentos possuem SNMP/NTCIP/API própria, quais alarmes hoje chegam ao CCO, quais periodicidades existem e quais falhas são diagnosticáveis remotamente. Essa verificação permite limitar os requisitos de telemetria aos sinais que os equipamentos conseguem fornecer.
+
+Frente de base técnica, cadastro, dados e índice de saúde
+Para que o CMA seja rastreável, é recomendável separar cadastro mestre, telemetria/eventos, manutenção/inspeção e resultados analíticos. A ISO 55013:2024 enfatiza a utilidade e a gestão dos dados de ativos, enquanto procedimentos atuais da ANTT mostram que registros de infraestrutura rodoviária podem exigir identificação do contrato/concessionária, trecho, município, pista e classe do equipamento, além de dados operacionais.
+
+O seguinte modelo constitui o aprofundamento A da Frente 2 e é uma proposta de projeto, não um esquema fornecido pela Motiva:
+
+Entidade	Campos principais propostos	Finalidade
+ativo	asset_id, tipo, fabricante, modelo, serial, versão firmware, concessionária/unidade, rodovia, km, sentido, faixa, latitude, longitude, data de instalação, criticidade, estado cadastral	Identidade estável e localização.
+telemetria	event_id, asset_id, timestamp do equipamento, timestamp de ingestão, métrica, valor, unidade, qualidade, origem	Série histórica bruta e auditável.
+alarme	alarm_id, asset_id, início, fim, severidade de origem, código, descrição, reconhecido_por	Eventos discretos sem confundi-los com o diagnóstico do CMA.
+manutencao	ordem, asset_id, tipo de intervenção, causa, componente, abertura, execução, encerramento, técnico/equipe, peças, observação	Histórico necessário para correlacionar falhas e intervenções.
+inspecao	asset_id, data, resultado, medidas, evidências, calibração, próxima inspeção	Condição observada em campo.
+health_result	asset_id, timestamp, índice 0–100, componentes do cálculo, versão da fórmula, regra disparada	Rastreabilidade do indicador.
+decision_event	diagnóstico, criticidade considerada, score de risco, recomendação, regra/modelo e versão, justificativa textual, ordem de serviço relacionada	Explica por que o sistema recomendou uma ação.
+
+Em banco relacional, índices reduzem o custo de localizar registros específicos, embora adicionem custo de escrita e armazenamento; PostgreSQL documenta B-tree como opção geral para igualdade/faixas e também como o tipo capaz de fornecer saída já ordenada. Índices multicoluna podem ser úteis para padrões previsíveis de consulta, embora precisem ser desenhados com parcimônia. Para a localização dos ativos, PostGIS acrescenta tipos geometry/geography e índices espaciais GiST, adequados a consultas como “ativos críticos em um raio de X km”.
+
+Em um protótipo educacional sem banco de dados, listas e dicionários de Python são suficientes para explicar busca, atualização e ordenação. A documentação oficial do Python mostra dicionários para associação chave–valor, iteração sobre estruturas e sorted() para produzir sequências ordenadas. Na documentação da Sprint, isso pode ser convertido conceitualmente em: percorrer registros, filtrar ativos que atendem a condições, ordenar pelo score de prioridade e encapsular cálculos em funções reutilizáveis. Não é necessário transformar o relatório num campeonato de for loops.
+
+Três registros simulados, deliberadamente fictícios, poderiam ser:
+
+ID	Tipo	Localização fictícia	Estado observado	Alarmes 24 h	Criticidade proposta	Observação
+CFTV-017	CFTV	BR-XXX km 121,2	Operacional	1 transitório	4/5	Vídeo estável; breve perda de link.
+PMV-008	PMV	BR-XXX km 136,5	Degradado	7	4/5	Alguns pixels com falha e elevação da frequência de alarmes.
+SAT-031	SAT	BR-XXX km 148,0	Degradado grave	12	5/5	Perda intermitente de dados de faixa e qualidade funcional baixa.
+
+Esses valores não são dados da Motiva e tampouco limites de engenharia. Servem apenas para demonstrar estrutura e lógica de processamento conforme a permissão de uso de dados simulados prevista no enunciado.
+
+Para o aprofundamento C da Frente 2, um índice inicial simples pode usar cinco dimensões normalizadas entre 0 e 1, em que 1 representa boa condição:
+
+[ H =100 \times(0{,}30U+0{,}25Q+0{,}20C+0{,}15R+0{,}10M) ]
+
+Nesta proposta, (U) é disponibilidade; (Q), qualidade funcional específica do tipo de ativo; (C), integridade da comunicação/telemetria; (R), confiabilidade recente, reduzida por anomalias ou alarmes relevantes; e (M), condição associada a inspeções/manutenções pendentes. A escolha de pesos é hipótese de modelagem para Sprint 1. Não existe fundamento para dizer que 30% de disponibilidade ou 25% de qualidade são pesos da Motiva. A equipe deve estimá-los e defendê-los com especialistas, histórico de falhas e testes de sensibilidade.
+
+Aplicando a fórmula a dados simulados:
+
+Ativo simulado	U	Q	C	R	M	Índice H
+CFTV-017	0,99	0,95	0,98	0,80	0,90	94,1
+PMV-008	0,95	0,72	0,93	0,55	0,60	79,4
+SAT-031	0,60	0,40	0,50	0,20	0,30	44,0
+
+Como regra de protótipo, a equipe poderia testar 80–100 = normal, 50–79,9 = atenção e 0–49,9 = crítico. Esses cortes são puramente experimentais. Antes de qualquer uso real, seria necessário confrontá-los com falhas conhecidas, indisponibilidades históricas, severidade operacional e falsos positivos. A própria lógica de asset management baseada em risco recomenda que decisão não dependa apenas da condição física ou de um único indicador.
+
+O principal benefício de decompor o índice é a explicabilidade. Em vez de informar apenas “SAT-031 = 44”, o sistema pode registrar “queda por disponibilidade, perda de qualidade de medição, comunicação intermitente e histórico recente”. Isso atende melhor ao princípio de rastreabilidade: o gestor consegue reconstruir o cálculo com os mesmos dados e a mesma versão da fórmula.
+
+Frente de arquitetura, diagnóstico e priorização
+O CMA pode ser estruturado como uma cadeia de aquisição, contextualização, armazenamento, diagnóstico e decisão. Uma arquitetura moderna de manutenção preditiva combina eventos de dispositivos com dados históricos e contexto do ativo antes de gerar indicadores e previsões; arquiteturas atuais de referência para manutenção preditiva seguem esse padrão de ingestão, processamento, contextualização, análise e visualização.
+
+O aprofundamento C da Frente 3 pode ser representado assim:
+
+text
+Copy
+┌──────────────────────────────────────────────────────────────┐
+│ CAMPO                                                        │
+│ CFTV │ PMV │ SAT │ SCA │ Callbox                            │
+└───────────────────────┬──────────────────────────────────────┘
+                        │ telemetria, alarmes, estados, dados
+                        ▼
+┌──────────────────────────────────────────────────────────────┐
+│ AQUISIÇÃO / INTEGRAÇÃO                                      │
+│ Gateways • APIs • SNMP/NTCIP quando disponível • arquivos   │
+│ validação de origem • timestamp • buffer/retry               │
+└───────────────────────┬──────────────────────────────────────┘
+                        ▼
+┌──────────────────────────────────────────────────────────────┐
+│ ORGANIZAÇÃO E QUALIDADE                                      │
+│ normalização • IDs • unidades • deduplicação • qualidade    │
+│ enriquecimento com cadastro, localização e criticidade       │
+└──────────────┬─────────────────────────────┬─────────────────┘
+               │                             │
+               ▼                             ▼
+┌───────────────────────────┐   ┌──────────────────────────────┐
+│ HISTÓRICO OPERACIONAL     │   │ CADASTRO / GIS              │
+│ séries • alarmes • OS     │   │ ativo • km • lat/lon       │
+│ inspeções • evidências    │   │ tipo • criticidade         │
+└──────────────┬────────────┘   └──────────────┬───────────────┘
+               └──────────────┬────────────────┘
+                              ▼
+┌──────────────────────────────────────────────────────────────┐
+│ MOTOR DE DIAGNÓSTICO                                         │
+│ regras • índice de saúde • tendência • anomalias             │
+│ versão de fórmula/regra • justificativa                      │
+└───────────────────────┬──────────────────────────────────────┘
+                        ▼
+┌──────────────────────────────────────────────────────────────┐
+│ RISCO E PRIORIZAÇÃO                                          │
+│ condição × probabilidade/degradação × criticidade            │
+│ monitorar • inspecionar • programar • priorizar              │
+└─────────────┬────────────────────────────────┬───────────────┘
+              ▼                                ▼
+┌────────────────────────────┐   ┌─────────────────────────────┐
+│ DASHBOARD / MAPA           │   │ MANUTENÇÃO / AUDITORIA     │
+│ tendência • ranking        │   │ recomendação • OS          │
+│ comparação • localização   │   │ aceite • execução • retorno│
+└────────────────────────────┘   └─────────────────────────────┘
+Esse fluxo preserva o dado bruto e registra cada transformação posterior. A separação é coerente com a ênfase recente da ISO 55001 em decisão, dados e informação, gestão do ciclo de vida e ações preditivas.
+
+Para o aprofundamento A da Frente 3, um primeiro modelo de priorização deve distinguir condição de criticidade. Um ativo pode estar em mau estado e ser operacionalmente secundário, enquanto outro com saúde razoável pode exigir maior atenção porque suporta uma função crítica. Em avaliação de risco de ativos de transporte, condição e consequência aparecem como dimensões diferentes; estudos recentes da FHWA trabalham explicitamente com avaliação consistente de risco em ativos críticos.
+
+Uma forma simples e explicável de prototipar isso é calcular:
+
+[ Risco_{base}=(100-H)\times\frac{C_r}{5} ]
+
+em que (H) é o índice de saúde e (C_r) a criticidade de 1 a 5. Esse cálculo produz um valor entre 0 e 100. A equipe poderia inicialmente testar monitorar abaixo de 20; inspecionar entre 20 e 39,9; programar manutenção entre 40 e 59,9; e priorizar atendimento acima de 60. Deve ainda existir uma camada de regras de exceção: por exemplo, “falha funcional total + criticidade ≥ 4” ou “função de emergência inoperante” pode promover o caso diretamente para prioridade alta, independentemente do score agregado.
+
+Nos três exemplos simulados, CFTV-017 com (H=94,1) e criticidade 4 produz risco aproximado de 4,7, indicando monitoramento; PMV-008 com (H=79,4) e criticidade 4 produz 16,5, ainda baixo pelo score puro, mas uma regra específica de falha de apresentação poderia exigir inspeção; SAT-031 com (H=44,0) e criticidade 5 produz 56,0, o que levaria a manutenção programada, podendo ser elevado a prioridade imediata se a perda de dados for considerada falha funcional crítica pela regra operacional validada pela equipe.
+
+Isso demonstra por que uma matriz puramente matemática não basta. O motor precisa guardar regra disparada, valores de entrada, versão da regra, resultado e justificativa. Se uma recomendação mudar porque a equipe atualizou o peso ou a regra, os eventos históricos devem continuar associados à versão antiga. O registro deve permitir reconstituir por que determinada prioridade foi atribuída na data da decisão.
+
+Um conjunto inicial de regras simuladas poderia ser:
+
+Evidência observada	Diagnóstico proposto	Ação sugerida	Natureza
+H ≥ 80; sem alarmes funcionais críticos; telemetria íntegra	Normal	Monitorar	Regra experimental
+H entre 50 e 79,9 ou tendência persistente de degradação	Atenção	Inspecionar / revisar	Regra experimental
+H < 50	Crítico	Programar ou priorizar conforme criticidade	Regra experimental
+PMV sem confirmação da mensagem efetivamente exibida	Falha funcional potencial	Inspeção prioritária conforme contexto	Regra específica proposta
+CFTV sem vídeo em ponto definido como crítico	Indisponibilidade operacional	Priorizar ou ativar redundância operacional	Regra específica proposta
+Callbox falha no autoteste ou não completa chamada	Falha de função de emergência	Prioridade elevada	Regra específica proposta
+SCA transmite valor invariável/implausível por longo período	Suspeita de sensor travado	Inspecionar/calibrar	Regra específica proposta
+SAT perde dados de uma faixa enquanto demais faixas permanecem normais	Degradação parcial	Inspecionar sensor/configuração	Regra específica proposta
+
+Nenhuma dessas regras deve ser apresentada como regra da Motiva. São hipóteses para serem testadas contra procedimentos reais, criticidade de trechos, redundância, SLA/PER aplicável e comportamento dos equipamentos.
+
+Painel, tendências, localização e rastreabilidade da decisão
+O painel do CMA precisa responder rapidamente a quatro perguntas: o que está degradando, onde está, quão importante é e por que recebeu determinada prioridade. Gráficos de série temporal são apropriados para mostrar evolução do índice de saúde e métricas de condição; mapas permitem relacionar condição a localização; rankings ajudam a comparar ativos. Ferramentas de visualização atuais como Grafana oferecem nativamente painéis de time series e geomap, mas isso é apenas uma referência tecnológica, não uma recomendação fechada de produto.
+
+A tela principal pode combinar uma tendência temporal do índice H, comparação entre ativos do mesmo tipo, distribuição normal/atenção/crítico e mapa. O mapa é particularmente útil porque PostgreSQL/PostGIS suporta dados geográficos e índices espaciais; assim, o sistema pode permitir filtros por rodovia, km, trecho, sentido, concessionária, tipo de ativo ou raio ao redor de uma ocorrência.
+
+Cada ponto ou linha no dashboard deveria carregar contexto de qualidade. Um salto de saúde de 92 para 40 causado porque o equipamento deixou de enviar dados não é a mesma coisa que um salto causado por medição de degradação funcional. Uma solução madura distingue “ativo ruim” de “não sei a condição porque estou sem dados”. Por isso, o painel deve exibir a completude da telemetria, o estado da integração e as lacunas. As lacunas não devem ser tratadas como zero no cálculo do índice.
+
+Para permitir auditoria, cada recomendação deve preservar ao menos asset_id, instante do dado, instante da ingestão, dados relevantes, índice de saúde, criticidade, versão da fórmula, regras disparadas, prioridade resultante, explicação, usuário que aceitou/alterou a recomendação, ordem de serviço associada e resultado da intervenção. A ISO 55001:2024 reforça informação documentada, decisão e gestão do ciclo de vida; a ISO 55013:2024 acrescenta a necessidade de manter dados úteis aos objetivos de asset management.
+
+Tendência não precisa começar com machine learning. Uma média móvel, taxa de variação ou regressão linear simples pode ser incorporada posteriormente para identificar deterioração sustentada, desde que se mantenha o dado original e sejam declarados janela, unidade e qualidade do ajuste. Para a Sprint 1, recomenda-se adotar regras transparentes e um índice com critérios justificáveis. O treinamento de modelos mais complexos requer um histórico representativo e validação.
+
+Limites, validações exigidas e síntese para a Sprint
+A pesquisa sustenta uma resposta clara à pergunta central: dados de condição tornam-se decisões preditivas, rastreáveis e orientadas por risco quando são contextualizados por ativo e localização, preservados historicamente, convertidos em indicadores explicáveis, combinados com criticidade operacional e transformados em recomendações por regras versionadas. Essa sequência é compatível com princípios atuais de gestão de ativos, gestão de dados e asset management baseado em risco.
+
+A equipe ainda precisa validar e justificar, com análise própria, pelo menos estes pontos antes de transformar a pesquisa em especificação:
+
+Identificar modelos, fabricantes, protocolos, telemetrias e alarmes realmente disponíveis nos CFTV, PMV, SAT, SCA e Callboxes do escopo escolhido; mapear quais dados são confiáveis e com que frequência chegam; definir criticidade por função e localização; levantar históricos reais de falha/manutenção disponíveis; confirmar requisitos de contrato/PER/SLA do trecho; validar pesos, normalizações e cortes do índice de saúde; calibrar regras de diagnóstico com especialistas de operação/manutenção; definir quais eventos justificam override de prioridade; medir qualidade dos dados e política para dados ausentes; e testar o índice retrospectivamente contra falhas conhecidas antes de qualquer uso operacional. O próprio enunciado exige que arquitetura, indicadores e critérios sejam entendidos, definidos e justificados pela equipe.
+Os pesos de 30%, 25%, 20%, 15% e 10% são experimentais. A Sprint 1 apresenta um modelo de dados, uma fórmula inicial, uma arquitetura rastreável, regras testáveis, exemplos simulados e um plano de calibração com dados e critérios operacionais.
+
+Como base bibliográfica principal, esta pesquisa privilegiou o enunciado oficial fornecido pela equipe; documentação vigente da ANTT e SUROD sobre sistemas e cadastros rodoviários; ISO 55000/55001/55013 para gestão de ativos, dados e decisão; NTCIP para interfaces e estados de dispositivos ITS; documentação técnica atual de fabricantes para telemetria plausível; e documentação oficial de Python, PostgreSQL, PostGIS e Grafana para organização, consulta e visualização de dados.
